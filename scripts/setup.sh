@@ -112,9 +112,9 @@ WRAPPER_HEAD
       ;;
   esac
 
+  echo "    (refreshInterval before: $(jq -c '.statusLine.refreshInterval' "$SETTINGS" | tr -d '\r'))"
   jq_settings --arg cmd "$new_cmd" --arg hook "$HOOK_CMD" '
-    .statusLine = ((.statusLine // {}) + { type: "command", command: $cmd })
-    | if .statusLine.refreshInterval == null then .statusLine.refreshInterval = 1 else . end
+    .statusLine = ({ refreshInterval: 1 } + (.statusLine // {}) + { type: "command", command: $cmd })
     | .hooks //= {}
     | .hooks.UserPromptExpansion =
         (((.hooks.UserPromptExpansion // []) | map(select(.matcher != "model-call-expand")))
