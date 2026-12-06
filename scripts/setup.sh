@@ -112,9 +112,14 @@ WRAPPER_HEAD
       ;;
   esac
 
-  echo "    (refreshInterval before: $(jq -c '.statusLine.refreshInterval' "$SETTINGS" | tr -d '\r'))"
-  jq_settings --arg cmd "$new_cmd" --arg hook "$HOOK_CMD" '
-    .statusLine = ({ refreshInterval: 1 } + (.statusLine // {}) + { type: "command", command: $cmd })
+  # buty-statusline 在的話 refreshInterval 歸它管（0，由 refresh-all.sh 視需要補上），這裡不碰；
+  # claude plugin install 會把值為 0 的欄位拿掉，所以不能用「有沒有這個欄位」判斷 buty 在不在
+  local default='{ "refreshInterval": 1 }'
+  if [[ $prev == *"/.claude/coralline/statusline.sh"* ]] || { [ -f "$WRAPPER" ] && grep -q '/\.claude/coralline/statusline\.sh' "$WRAPPER"; }; then
+    default='{}'
+  fi
+  jq_settings --arg cmd "$new_cmd" --arg hook "$HOOK_CMD" --argjson def "$default" '
+    .statusLine = ($def + (.statusLine // {}) + { type: "command", command: $cmd })
     | .hooks //= {}
     | .hooks.UserPromptExpansion =
         (((.hooks.UserPromptExpansion // []) | map(select(.matcher != "model-call-expand")))

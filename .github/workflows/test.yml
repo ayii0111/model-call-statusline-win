@@ -103,14 +103,14 @@ jobs:
           .\install.ps1
           $s = Get-Content $settings -Raw | ConvertFrom-Json
           if ($s.statusLine.command -notmatch 'statusline-wrapper.sh') { throw 'wrapper not used' }
-          if ($s.statusLine.refreshInterval -ne 0) { throw 'buty refreshInterval 0 should be kept' }
+          if ($s.statusLine.refreshInterval -eq 1) { throw 'model-call must not set refreshInterval when buty is installed' }
           $runs = @(Get-Content $wrapper | Where-Object { $_ -like 'run *' })
           Write-Host ($runs -join "`n")
           if ($runs.Count -ne 2 -or $runs[0] -notmatch 'coralline' -or $runs[1] -notmatch 'statusline-model-call') { throw 'wrapper rows wrong' }
           $out = '{"session_id":"s1","model":{"display_name":"Opus 5.5"}}' | & $bash -c $s.statusLine.command | Out-String
           Write-Host $out
           if ($out -notmatch 'Opus 5\.5' -or $out -notmatch 'model-call') { throw 'both rows should render' }
-          # buty's refresh-all flips 0 -> 1 -> 0 with model-call present
+          # claude plugin install drops a refreshInterval of 0; refresh-all re-adds the field, flips to 1, then back to 0
           & $bash "$HOME/.claude/coralline/refresh-all.sh"
           if ((Get-Content $settings -Raw | ConvertFrom-Json).statusLine.refreshInterval -ne 0) { throw 'refresh-all did not restore 0' }
 
@@ -135,7 +135,7 @@ jobs:
           $runs = @(Get-Content $wrapper | Where-Object { $_ -like 'run *' })
           Write-Host ($runs -join "`n")
           if ($runs.Count -ne 2 -or $runs[0] -notmatch 'coralline') { throw "wrapper rows wrong after reinstall" }
-          if ((Get-Content $settings -Raw | ConvertFrom-Json).statusLine.refreshInterval -ne 0) { throw 'refreshInterval should stay 0 with buty' }
+          if ((Get-Content $settings -Raw | ConvertFrom-Json).statusLine.refreshInterval -eq 1) { throw 'refreshInterval should not be 1 with buty' }
           .\uninstall.ps1
           $runs = @(Get-Content $wrapper | Where-Object { $_ -like 'run *' })
           if ($runs.Count -ne 1 -or $runs[0] -notmatch 'coralline') { throw 'only the buty row should remain' }
