@@ -1,0 +1,24 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "model-call-statusline-win",
+  "description": "Windows 版 model-call 狀態列（model-call、stream-tap 兩個 mod）",
+  "owner": {
+    "name": "ayii"
+  },
+  "plugins": [
+    {
+      "name": "model-call",
+      "description": "在狀態列顯示本輪調用的工具、skill、MCP、subagent、hook 與即時串流狀態（Windows 版）",
+      "author": { "name": "ayii" },
+      "category": "productivity",
+      "source": "./mods/model-call"
+    },
+    {
+      "name": "stream-tap",
+      "description": "旁聽模型串流，把即時狀態寫給 model-call 狀態列讀（Windows 版）",
+      "author": { "name": "ayii" },
+      "category": "productivity",
+      "source": "./mods/stream-tap"
+    }
+  ]
+}

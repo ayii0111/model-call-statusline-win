@@ -1,0 +1,143 @@
+name: Test
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]   # Windows PowerShell 5.1 and PowerShell 7
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    env:
+      BUTY: https://raw.githubusercontent.com/ayii0111/buty-statusline-win/main
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Parse all scripts
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem -Recurse -Filter *.ps1) {
+            $errs = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$errs)
+            foreach ($e in $errs) { Write-Host "$($f.Name): $e"; $bad++ }
+          }
+          if ($bad) { throw "$bad parse error(s)" }
+          & "$env:ProgramFiles\Git\bin\bash.exe" -n scripts/setup.sh statusline/model-call-view.sh statusline/fold.sh statusline/model-call-expand-hook.sh
+          if ($LASTEXITCODE) { throw 'bash syntax error' }
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Validate the plugins
+        run: |
+          claude plugin validate .
+          claude plugin validate mods/model-call
+          claude plugin validate mods/stream-tap
+
+      - name: Alone - install with irm | iex, render, /model-call-expand, uninstall
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bash = "$env:ProgramFiles\Git\bin\bash.exe"
+          $settings = "$HOME\.claude\settings.json"
+          $tool = "$HOME\.claude\statusline-model-call"
+          Get-Content .\install.ps1 -Raw | Invoke-Expression
+          $list = claude plugin list | Out-String
+          foreach ($id in 'model-call@model-call-statusline-win', 'stream-tap@model-call-statusline-win') {
+            if ($list -notmatch [regex]::Escape($id)) { throw "$id not installed" }
+          }
+          foreach ($p in 'model-call-view.sh', 'fold.sh', 'model-call-expand-hook.sh', 'config.sh', 'bin\jq.exe') {
+            if (-not (Test-Path "$tool\$p")) { throw "missing $p" }
+          }
+          if (-not (Test-Path "$HOME\.claude\commands\model-call-expand.md")) { throw 'missing command file' }
+          $s = Get-Content $settings -Raw | ConvertFrom-Json
+          Write-Host "statusLine: $($s.statusLine.command) / $($s.statusLine.refreshInterval)"
+          if ($s.statusLine.command -notmatch 'statusline-model-call/model-call-view.sh') { throw 'statusLine not set' }
+          if ($s.statusLine.refreshInterval -ne 1) { throw 'refreshInterval should be 1 when alone' }
+
+          # no view file yet -> fallback row
+          $out = '{"session_id":"s1"}' | & $bash -c $s.statusLine.command | Out-String
+          if ($out -notmatch 'model-call') { throw "fallback not shown: $out" }
+          # a view file as the mod writes it (fields separated by 0x1f), CJK main param truncated by width
+          New-Item -ItemType Directory -Force "$tool\view" | Out-Null
+          $u = [char]0x1f
+          $row = "PRE$u" + ([string][char]0x6aa2 * 80) + "${u}POST${u}10${u}160${u}220;223;228`n"
+          [IO.File]::WriteAllText("$tool\view\s1.tsv", $row, (New-Object Text.UTF8Encoding $false))
+          $env:COLUMNS = '60'
+          $out = '{"session_id":"s1"}' | & $bash -c $s.statusLine.command | Out-String
+          Remove-Item Env:COLUMNS
+          Write-Host $out
+          if ($out -notmatch 'PRE' -or $out -notmatch 'POST' -or $out -notmatch [char]0x2026) { throw 'view row not rendered / truncated' }
+
+          # /model-call-expand hook: valid JSON that blocks, and fold file written
+          $env:CLAUDE_USER_PROMPT_ARGS = 'expand'
+          $hook = ($s.hooks.UserPromptExpansion | Where-Object matcher -eq 'model-call-expand').hooks[0].command
+          $j = '{}' | & $bash -c $hook | Out-String | ConvertFrom-Json
+          Remove-Item Env:CLAUDE_USER_PROMPT_ARGS
+          if ($j.decision -ne 'block') { throw 'hook did not block' }
+          if ((Get-Content "$tool\fold" -Raw) -notmatch 'expanded') { throw 'fold not written' }
+
+          Get-Content .\install.ps1 -Raw | Invoke-Expression   # second run updates
+          $s = Get-Content $settings -Raw | ConvertFrom-Json
+          if (@($s.hooks.UserPromptExpansion).Count -ne 1) { throw 'hook duplicated' }
+          Get-Content .\uninstall.ps1 -Raw | Invoke-Expression
+          $s = Get-Content $settings -Raw | ConvertFrom-Json
+          if ($s.statusLine) { throw 'statusLine not removed' }
+          if ($s.hooks.UserPromptExpansion) { throw 'hook not removed' }
+          if ((claude plugin list | Out-String) -match 'model-call-statusline-win') { throw 'mods not removed' }
+          if (-not (Test-Path "$tool\config.sh")) { throw 'config should be kept' }
+          if (Test-Path "$tool\bin") { throw 'bin not removed' }
+
+      - name: With buty-statusline - buty first, model-call second, remove in the same order
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bash = "$env:ProgramFiles\Git\bin\bash.exe"
+          $settings = "$HOME\.claude\settings.json"
+          $wrapper = "$HOME\.claude\statusline-wrapper.sh"
+          irm "$env:BUTY/install.ps1" | iex
+          .\install.ps1
+          $s = Get-Content $settings -Raw | ConvertFrom-Json
+          if ($s.statusLine.command -notmatch 'statusline-wrapper.sh') { throw 'wrapper not used' }
+          if ($s.statusLine.refreshInterval -ne 0) { throw 'buty refreshInterval 0 should be kept' }
+          $runs = @(Get-Content $wrapper | Where-Object { $_ -like 'run *' })
+          Write-Host ($runs -join "`n")
+          if ($runs.Count -ne 2 -or $runs[0] -notmatch 'coralline' -or $runs[1] -notmatch 'statusline-model-call') { throw 'wrapper rows wrong' }
+          $out = '{"session_id":"s1","model":{"display_name":"Opus 5.5"}}' | & $bash -c $s.statusLine.command | Out-String
+          Write-Host $out
+          if ($out -notmatch 'Opus 5\.5' -or $out -notmatch 'model-call') { throw 'both rows should render' }
+          # buty's refresh-all flips 0 -> 1 -> 0 with model-call present
+          & $bash "$HOME/.claude/coralline/refresh-all.sh"
+          if ((Get-Content $settings -Raw | ConvertFrom-Json).statusLine.refreshInterval -ne 0) { throw 'refresh-all did not restore 0' }
+
+          irm "$env:BUTY/uninstall.ps1" | iex
+          $s = Get-Content $settings -Raw | ConvertFrom-Json
+          $runs = @(Get-Content $wrapper | Where-Object { $_ -like 'run *' })
+          if ($runs.Count -ne 1 -or $runs[0] -notmatch 'statusline-model-call') { throw 'model-call row should remain alone' }
+          if ($s.statusLine.refreshInterval -ne 1) { throw 'refreshInterval should go back to 1 for model-call' }
+          .\uninstall.ps1
+          $s = Get-Content $settings -Raw | ConvertFrom-Json
+          if ($s.statusLine) { throw 'statusLine not removed' }
+          if (Test-Path $wrapper) { throw 'empty wrapper not removed' }
+
+      - name: With buty-statusline - model-call first, buty second, reinstall, remove model-call first
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $settings = "$HOME\.claude\settings.json"
+          $wrapper = "$HOME\.claude\statusline-wrapper.sh"
+          .\install.ps1
+          irm "$env:BUTY/install.ps1" | iex
+          .\install.ps1
+          $runs = @(Get-Content $wrapper | Where-Object { $_ -like 'run *' })
+          Write-Host ($runs -join "`n")
+          if ($runs.Count -ne 2 -or $runs[0] -notmatch 'coralline') { throw "wrapper rows wrong after reinstall" }
+          if ((Get-Content $settings -Raw | ConvertFrom-Json).statusLine.refreshInterval -ne 0) { throw 'refreshInterval should stay 0 with buty' }
+          .\uninstall.ps1
+          $runs = @(Get-Content $wrapper | Where-Object { $_ -like 'run *' })
+          if ($runs.Count -ne 1 -or $runs[0] -notmatch 'coralline') { throw 'only the buty row should remain' }
+          irm "$env:BUTY/uninstall.ps1" | iex
+          if ((Get-Content $settings -Raw | ConvertFrom-Json).statusLine) { throw 'statusLine not removed' }

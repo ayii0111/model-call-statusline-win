@@ -1,0 +1,8 @@
+# Keep the CRLF line endings that Windows PowerShell scripts use.
+*.ps1 -text
+# Git Bash needs LF; Git for Windows defaults to core.autocrlf=true, so pin these.
+*.sh text eol=lf
+*.md text eol=lf
+*.json text eol=lf
+*.ts text eol=lf
+*.tsx text eol=lf

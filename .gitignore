@@ -1,0 +1,3 @@
+.DS_Store
+# mod 的型別檔：引擎每次載入時自動產生
+mods/*/.claude-plugin/types/

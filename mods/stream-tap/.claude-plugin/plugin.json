@@ -1,0 +1,6 @@
+{
+  "name": "stream-tap",
+  "version": "0.1.1",
+  "description": "旁聽模型串流，把即時狀態寫給 model-call 狀態列讀（Windows 版）",
+  "author": { "name": "ayii" }
+}

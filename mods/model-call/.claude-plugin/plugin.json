@@ -1,0 +1,7 @@
+{
+  "name": "model-call",
+  "version": "0.2.1",
+  "description": "在狀態列顯示本輪調用的工具、skill、MCP、subagent、hook 與即時串流狀態（Windows 版）",
+  "author": { "name": "ayii" },
+  "types": "./types/index.d.ts"
+}
