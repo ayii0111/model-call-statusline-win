@@ -69,7 +69,7 @@ EXCLUDE_HOOK=(".orca/agent-hooks" "separator.sh")
 
 # 展開時顯示幾筆歷史（收合時固定 1 筆）
 # HISTORY_LINES=5
-HISTORY_LINES=10   # 個人設定（取自 macOS 的 config.sh）
+HISTORY_LINES=6    # 個人設定：最多顯示 6 筆
 
 # 展開／收合預設跟著忙閒走：這一輪還在跑就展開、收工就收合。
 # 想改就用 slash command（純本機，不會呼叫模型）：
